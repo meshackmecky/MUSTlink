@@ -1,0 +1,83 @@
+version: '3.8'
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: mustlink
+      POSTGRES_PASSWORD: secret
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    command: redis-server --appendonly yes
+  api:
+    build:
+      context: ../apps/api
+      dockerfile: Dockerfile
+    ports:
+      - "3000:3000"
+    environment:
+      DATABASE_URL: postgresql://postgres:secret@postgres:5432/mustlink
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: supersecurejwtkey
+      JWT_REFRESH_SECRET: supersecurerefreshkey
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
+      AWS_REGION: ${AWS_REGION}
+      S3_BUCKET: ${S3_BUCKET}
+      S3_BACKUP_BUCKET: ${S3_BACKUP_BUCKET}
+      CORS_ORIGIN: http://localhost:3001
+    depends_on:
+      - postgres
+      - redis
+    volumes:
+      - api_backups:/app/backups
+  web:
+    build:
+      context: ../apps/web
+      dockerfile: Dockerfile
+    ports:
+      - "3001:3001"
+    environment:
+      NEXT_PUBLIC_API_URL: http://api:3000
+    depends_on:
+      - api
+  prometheus:
+    image: prom/prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus_data:/prometheus
+  grafana:
+    image: grafana/grafana
+    ports:
+      - "3002:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+    volumes:
+      - grafana_data:/var/lib/grafana
+  backup-cron:
+    build:
+      context: ../apps/api
+      dockerfile: Dockerfile.backup
+    environment:
+      DATABASE_URL: postgresql://postgres:secret@postgres:5432/mustlink
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
+      AWS_REGION: ${AWS_REGION}
+      S3_BACKUP_BUCKET: ${S3_BACKUP_BUCKET}
+    depends_on:
+      - postgres
+    volumes:
+      - api_backups:/app/backups
+volumes:
+  pgdata:
+  api_backups:
+  prometheus_data:
+  grafana_data:

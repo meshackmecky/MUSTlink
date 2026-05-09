@@ -1,0 +1,284 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  STUDENT
+  LECTURER
+  CLASS_REPRESENTATIVE
+  DEPARTMENT_ADMIN
+  UNIVERSITY_ADMIN
+  SUPER_ADMIN
+}
+
+enum VerificationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum SessionStatus {
+  SCHEDULED
+  LIVE
+  ENDED
+}
+
+enum BackupStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  FAILED
+}
+
+model User {
+  id                    String             @id @default(cuid())
+  fullName              String
+  registrationNumber    String?            @unique
+  email                 String             @unique
+  phoneNumber           String?
+  username              String             @unique
+  passwordHash          String
+  role                  Role               @default(STUDENT)
+  profilePicture        String?
+  studentIdCardUrl      String?
+  verificationStatus    VerificationStatus @default(PENDING)
+  departmentId          String?
+  department            Department?        @relation(fields: [departmentId], references: [id])
+  courseId              String?
+  course                Course?            @relation(fields: [courseId], references: [id])
+  yearOfStudy           Int?
+  createdAt             DateTime           @default(now())
+  updatedAt             DateTime           @updatedAt
+
+  sentMessages          Message[]          @relation("sender")
+  receivedMessages      Message[]          @relation("receiver")
+  announcements         Announcement[]
+  classEnrollments      ClassEnrollment[]
+  attendanceRecords     AttendanceRecord[]
+  assignments           Assignment[]
+  aiInteractions        AIInteraction[]
+  reports               Report[]           @relation("reporter")
+  auditLogs             AuditLog[]
+  deviceSessions        DeviceSession[]
+  notifications         Notification[]
+  liveSessionMembers    LiveSessionMember[]
+
+  taughtClasses         Class[]            @relation("lecturer")
+  classAsRep            Class[]            @relation("representative")
+  managedDepartment     Department[]       @relation("admin")
+}
+
+model Department {
+  id            String       @id @default(cuid())
+  name          String       @unique
+  code          String       @unique
+  adminId       String?
+  admin         User?        @relation("admin", fields: [adminId], references: [id])
+  users         User[]
+  courses       Course[]
+}
+
+model Course {
+  id            String       @id @default(cuid())
+  name          String
+  code          String
+  departmentId  String
+  department    Department   @relation(fields: [departmentId], references: [id])
+  users         User[]
+  classes       Class[]
+}
+
+model Class {
+  id            String        @id @default(cuid())
+  name          String
+  code          String?       @unique
+  courseId      String
+  course        Course        @relation(fields: [courseId], references: [id])
+  lecturerId    String
+  lecturer      User          @relation("lecturer", fields: [lecturerId], references: [id])
+  classRepId    String?
+  classRep      User?         @relation("representative", fields: [classRepId], references: [id])
+  yearOfStudy   Int
+  semester      Int
+  enrollments   ClassEnrollment[]
+  liveSessions  LiveSession[]
+}
+
+model ClassEnrollment {
+  id        String   @id @default(cuid())
+  studentId String
+  student   User     @relation(fields: [studentId], references: [id])
+  classId   String
+  class     Class    @relation(fields: [classId], references: [id])
+  @@unique([studentId, classId])
+}
+
+model LiveSession {
+  id              String          @id @default(cuid())
+  title           String
+  classId         String
+  class           Class           @relation(fields: [classId], references: [id])
+  creatorId       String
+  creator         User            @relation(fields: [creatorId], references: [id])
+  status          SessionStatus   @default(SCHEDULED)
+  startTime       DateTime
+  endTime         DateTime?
+  recordingUrl    String?
+  webRtcRoomId    String          @unique
+  members         LiveSessionMember[]
+  chatMessages    LiveChatMessage[]
+  attendanceRecords AttendanceRecord[]
+}
+
+model LiveSessionMember {
+  id            String      @id @default(cuid())
+  sessionId     String
+  session       LiveSession @relation(fields: [sessionId], references: [id])
+  userId        String
+  user          User        @relation(fields: [userId], references: [id])
+  joinedAt      DateTime    @default(now())
+  leftAt        DateTime?
+}
+
+model LiveChatMessage {
+  id         String      @id @default(cuid())
+  sessionId  String
+  session    LiveSession @relation(fields: [sessionId], references: [id])
+  senderId   String
+  sender     User        @relation(fields: [senderId], references: [id])
+  content    String
+  type       String      @default("text")
+  createdAt  DateTime    @default(now())
+}
+
+model Message {
+  id          String   @id @default(cuid())
+  content     String
+  senderId    String
+  sender      User     @relation("sender", fields: [senderId], references: [id])
+  receiverId  String
+  receiver    User     @relation("receiver", fields: [receiverId], references: [id])
+  attachments String[]
+  isRead      Boolean  @default(false)
+  createdAt   DateTime @default(now())
+}
+
+model Announcement {
+  id          String   @id @default(cuid())
+  title       String
+  body        String
+  authorId    String
+  author      User     @relation(fields: [authorId], references: [id])
+  targetRoles Role[]
+  targetDept  String?
+  createdAt   DateTime @default(now())
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  title     String
+  body      String
+  data      Json?
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model AttendanceRecord {
+  id          String      @id @default(cuid())
+  sessionId   String
+  session     LiveSession @relation(fields: [sessionId], references: [id])
+  studentId   String
+  student     User        @relation(fields: [studentId], references: [id])
+  status      String      @default("present")
+  timestamp   DateTime    @default(now())
+}
+
+model Assignment {
+  id          String   @id @default(cuid())
+  classId     String
+  class       Class    @relation(fields: [classId], references: [id])
+  creatorId   String
+  creator     User     @relation(fields: [creatorId], references: [id])
+  title       String
+  description String?
+  attachments String[]
+  dueDate     DateTime
+  createdAt   DateTime @default(now())
+}
+
+model AIInteraction {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id])
+  prompt      String
+  response    String
+  modelUsed   String
+  tokensUsed  Int
+  createdAt   DateTime @default(now())
+}
+
+model Report {
+  id          String   @id @default(cuid())
+  reporterId  String
+  reporter    User     @relation("reporter", fields: [reporterId], references: [id])
+  targetId    String?
+  targetType  String?
+  reason      String
+  status      String   @default("pending")
+  createdAt   DateTime @default(now())
+}
+
+model DeviceSession {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id])
+  refreshToken String?
+  deviceInfo   String?
+  ipAddress    String?
+  lastActive   DateTime @default(now())
+  expiresAt    DateTime
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  action    String
+  details   Json?
+  ipAddress String?
+  createdAt DateTime @default(now())
+}
+
+model BackupLog {
+  id          String       @id @default(cuid())
+  type        String       // full / incremental
+  status      BackupStatus @default(PENDING)
+  sizeBytes   BigInt?
+  location    String?
+  errorMessage String?
+  startedAt   DateTime     @default(now())
+  completedAt DateTime?
+}
+
+model RestoreLog {
+  id          String   @id @default(cuid())
+  backupId    String?
+  status      String   @default("PENDING")
+  completedAt DateTime?
+  details     Json?
+  createdAt   DateTime @default(now())
+}
+
+model SystemMetrics {
+  id        String   @id @default(cuid())
+  metric    String
+  value     Float
+  timestamp DateTime @default(now())
+}

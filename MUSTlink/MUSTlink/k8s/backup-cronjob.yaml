@@ -1,0 +1,27 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: database-backup
+  namespace: mustlink
+spec:
+  schedule: "0 0 * * *"   # daily at midnight
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          containers:
+          - name: backup
+            image: your-registry/mustlink-backup:latest
+            env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: mustlink-secrets
+                  key: DATABASE_URL
+            - name: S3_BACKUP_BUCKET
+              valueFrom:
+                secretKeyRef:
+                  name: mustlink-secrets
+                  key: S3_BACKUP_BUCKET
+            command: ["/bin/sh", "-c", "/app/backup-cron.sh"]
+          restartPolicy: OnFailure
